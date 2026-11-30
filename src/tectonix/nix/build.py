@@ -16,6 +16,11 @@ def missing_owner(log, database):
     if match:
         name = match[1] or match[2]
         names = {name} if Path(name).suffix else {name, name + ".tex"}
+    elif match := re.search(r'Font file name "([^"\n]+)" was assumed but failed to locate that font\.', log):
+        # xdvipdfmx has the TFM metrics, but no map or embeddable font. Look
+        # for a same-name virtual font or outline, not the TFM or Metafont source.
+        name = match[1]
+        names = {name + ext for ext in (".vf", ".pfb", ".otf", ".ttf")}
     else:
         # fontspec strips the extension and wraps its diagnostic across lines.
         match = re.search(r'The font "([^"\n]+)" cannot be\s+found', re.sub(r"\n\(fontspec\)\s*", " ", log))
