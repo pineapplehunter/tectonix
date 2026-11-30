@@ -70,7 +70,7 @@ The TOML manifest records the nixpkgs revision and hash in `[nixpkgs]` and the s
 
 ## Tectonic workspaces
 
-The Nix package installs `nextonix` as a link to `tectonix` that selects workspace mode. `nextonix build` is shorthand for `tectonix -X build`, **not** the sandboxed single-file command `tectonix build paper.tex`.
+The Nix package installs `nextonix` as a wrapper that runs `tectonix -X`. `nextonix build` is shorthand for `tectonix -X build`, **not** the sandboxed single-file command `tectonix build paper.tex`.
 
 ```sh
 nextonix new paper           # or: nextonix init, in an existing directory

@@ -9,14 +9,11 @@ python3Packages.buildPythonApplication {
   };
   build-system = [ python3Packages.uv-build ];
   dependencies = [ python3Packages.tomlkit ];
-  # The Python wrapper resets argv[0]. Dispatch the nextonix symlink here,
-  # before entering Python, just as upstream nextonic selects the v2 CLI.
   postInstall = ''
-    ln -s tectonix "$out/bin/nextonix"
+    makeWrapper "$out/bin/tectonix" "$out/bin/nextonix" --add-flags -X
   '';
   makeWrapperArgs = [
     "--prefix" "PATH" ":" (lib.makeBinPath [ nix ])
-    "--run" ''if [[ "''${0##*/}" == nextonix ]]; then set -- -X "$@"; fi''
   ];
   pythonImportsCheck = [ "tectonix" ];
   meta = {
