@@ -24,12 +24,14 @@ def parse_args(argv):
     common.add_argument("--offline", action="store_true", default=argparse.SUPPRESS,
                         help="use only Nix inputs already available locally")
     options, rest = common.parse_known_args(argv)
+    if rest[:1] == ["-X"]:
+        return argparse.Namespace(command="workspace", workspace_args=rest[1:], **vars(options))
     if rest and rest[0] not in ("vendor", "build", "-h", "--help"):
         # Leave the native compile grammar (option values, --, stdin, etc.) to Tectonic.
         return argparse.Namespace(command="compile", tectonic_args=rest, **vars(options))
     parser = argparse.ArgumentParser(
         prog="tectonix", description=__doc__, parents=[common],
-        usage="%(prog)s [--offline] FILE.tex [TECTONIC OPTIONS]\n       %(prog)s [--offline] {vendor,build} ...",
+        usage="%(prog)s [--offline] FILE.tex [TECTONIC OPTIONS]\n       %(prog)s [--offline] {vendor,build} ...\n       %(prog)s [--offline] -X COMMAND ...",
         epilog="For Tectonic's compile flags, run: tectonix FILE.tex --help",
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -63,8 +65,6 @@ def nix_build(document, offline, *args):
 
 
 def exec_tectonic(argv, offline):
-    if "-X" in argv:
-        sys.exit("tectonix: -X workspace commands are not supported by the resource wrapper")
     options = argv[:argv.index("--")] if "--" in argv else argv
     info = next((arg for arg in options if arg in ("-h", "--help", "-V", "--version")), None)
     if info:
@@ -113,7 +113,8 @@ def generate_vendor(document, offline, packages=()):
         packages.add(package)
     candidate = broad / "vendor.nix"
     locked = nix_build(document, offline, "--argstr", "vendorFile", candidate)
-    if not filecmp.cmp(broad / "document.pdf", locked / "document.pdf", shallow=False):
+    outputs = [p.relative_to(broad) for p in broad.rglob("*.pdf") if p.is_file()]
+    if not outputs or any(not filecmp.cmp(broad / p, locked / p, shallow=False) for p in outputs):
         sys.exit("Locked PDF differs from discovery; vendor.nix was not updated.")
     install(candidate, document.with_name("vendor.nix"))
 
@@ -122,6 +123,9 @@ def main(argv=None):
     args = parse_args(argv)
     offline = getattr(args, "offline", False)
     try:
+        if args.command == "workspace":
+            from .workspace_cli import run
+            return run(args.workspace_args, offline, nix_build, generate_vendor, exec_tectonic)
         if args.command == "compile":
             exec_tectonic(args.tectonic_args, offline)
         document = args.document

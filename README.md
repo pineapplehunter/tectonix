@@ -66,6 +66,24 @@ Use a dedicated source directory: its contents go into the Nix store, so don't i
 
 The manifest records the nixpkgs revision, hash, and sorted package names. Keep the same Tectonix release and target system for replay. The optional flake lock pins the packaging tools separately; updating it does not silently upgrade a document.
 
+## Tectonic workspaces
+
+The Nix package installs `nextonix` as a link to `tectonix` that selects workspace mode. `nextonix build` is shorthand for `tectonix -X build`, **not** the sandboxed single-file command `tectonix build paper.tex`.
+
+```sh
+nextonix new paper           # or: nextonix init, in an existing directory
+cd paper
+nextonix build               # creates vendor.nix on first use; writes build/default/default.pdf
+nextonix build --target default --keep-logs
+nextonix dump default.aux
+nextonix watch               # native watcher, using the current pinned bundle
+nextonix vendor              # explicitly rediscover after adding dependencies
+```
+
+Run these from the workspace root or a subdirectory. `new` and `init` work without fetching a bundle and refuse to overwrite existing project files. For an existing upstream workspace, set `bundle = "build/tectonix-bundle"` in `[doc]` of `Tectonic.toml` once. Tectonix creates that link to the Nix bundle on demand; it doesn't rewrite your TOML or follow its old bundle URL. Commit `Tectonic.toml`, `src/` and `vendor.nix`, not `build/`.
+
+First use and `nextonix vendor` compile **all PDF profiles** in the Nix sandbox, replay them with the candidate manifest, and compare each PDF before installing it. The native workspace builder doesn't report individual resource reads, so workspace manifests retain the `scheme-small` baseline plus any extra packages discovered. Automatic workspace discovery doesn't support HTML, shell escape, or `extra_paths`. After vendoring, `build`, `dump`, and `watch` run the native workspace commands; `--offline` uses the warmed Nix store. Workspace configuration requires Python 3.11 or later (provided by the Nix package).
+
 ## Use it in an existing Nix project
 
 Tectonix doesn't look for a project manager or parse its pins. Give Nix the **Tectonix source** and, optionally, an evaluated **`pkgs`**. For example, this `document.nix` works unchanged with a flake, plain `default.nix`, npins, tack, or a local checkout:
@@ -89,7 +107,7 @@ Use `cli` in your shell or system packages. `paper` is a derivation whose output
 
 ## Prototype limits
 
-Discovery (including first use) and `build` verify a default LaTeX PDF. Local chapters, styles and graphics must be supplied in the source tree. These commands do not discover arbitrary native flags, named system fonts, Biber or shell escape. A native compile with an existing manifest can use local files; it isn't the sandboxed build. Stdin or ambiguous inputs require a manifest already in place. The `-X` workspace CLI and arbitrary partial TEXMF paths are not supported.
+Discovery (including first use) and `build` verify a default LaTeX PDF. Local chapters, styles and graphics must be supplied in the source tree. These commands do not discover arbitrary native flags, named system fonts, Biber or shell escape. A native compile with an existing manifest can use local files; it isn't the sandboxed build. Stdin or ambiguous inputs require a manifest already in place. Arbitrary partial TEXMF paths are not supported.
 
 ## Try the included example
 

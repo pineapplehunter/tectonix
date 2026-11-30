@@ -34,6 +34,7 @@ let
     let name = baseNameOf path; in
     !(builtins.elem name [ ".git" ".direnv" ])
     && !(type == "symlink" && (name == "result" || pkgs.lib.hasPrefix "result-" name))
+    && !(entry == "Tectonic.toml" && path == "${toString inputPath}/build")
     && path != "${toString inputPath}/vendor.nix"
     && !(builtins.elem path (map (ext: job + ext) [ ".pdf" ".log" ".aux" ".xdv" ".synctex.gz" ]));
   bootstrap = ./tectonic;
@@ -54,6 +55,7 @@ else pkgs.runCommand (if discovering then "tectonix-discovery" else "tectonix-do
   source = builtins.path ({ path = inputPath; name = if directory then "document-sources" else "document.tex"; }
     // pkgs.lib.optionalAttrs directory { filter = sourceFilter; });
   mainName = entry;
+  workspaceSeeds = if discovering && entry == "Tectonic.toml" then builtins.toJSON ([ "scheme-small" ] ++ names) else "";
   nixpkgsPin = if discovering then builtins.toJSON pin else "";
   packageDatabase = if target == "probe" && discovering then pkgs.texlive.tlpdb.xz else "";
   ownerIndex = if discovering then pkgs.writeText "texlive-owners.json" (builtins.toJSON owners) else "";
@@ -63,5 +65,5 @@ else pkgs.runCommand (if discovering then "tectonix-discovery" else "tectonix-do
   # Named system fonts are not supported by this proof of concept.
   export FONTCONFIG_FILE="$PWD/fonts.conf"
   echo '<fontconfig></fontconfig>' > "$FONTCONFIG_FILE"
-  python3 ${./build.py}
+  python3 ${./.}/build.py
 ''
