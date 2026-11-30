@@ -1,138 +1,94 @@
 # Tectonix
 
-Run Tectonic as usual, with TeX Live files supplied by Nix instead of a web bundle:
+Tectonix wraps the [Tectonic] LaTeX compiler and uses TeX Live packages from Nix instead of Tectonic's downloadable bundle. You get the TeX Live version from a pinned nixpkgs revision, and you can commit the package list so collaborators and CI can build with the same dependencies.
 
-```sh
-tectonix paper.tex                  # first run writes vendor.toml and paper.pdf
-tectonix paper.tex --keep-logs      # reuses vendor.toml; flags go to Tectonic
+[Tectonic]: https://tectonic-typesetting.github.io/
+
+```console
+$ textonix sample.tex # produces "sample.pdf"
 ```
 
-Commit `vendor.toml` with the document. Tectonix never refreshes an existing manifest on a normal compile. To add dependencies after changing the document, run `tectonix vendor paper.tex`.
+## How to use
 
-## Install once
+Install [Nix](https://nixos.org/download/) first. The first time you run `tectonix sample.tex`, Tectonix discovers the TeX Live packages your document needs, writes `vendor.toml` beside `sample.tex`, and compiles the PDF. Commit `vendor.toml` with your sources. Later runs reuse it without updating it, and flags such as `--keep-logs` are passed through to Tectonic.
 
-You need Nix on the machine. **No flakes, experimental Nix commands, or configured nixpkgs channel are required.** From the root of this repository, choose one:
+Keep chapters, figures, and local styles under the main file's directory. Discovery and sandboxed builds copy that source tree into the Nix store, so use a dedicated project directory and keep secrets outside it.
 
-```sh
-nix-env -if .          # install in your Nix profile
-# or, with Python tooling:
-uv tool install .      # installs a Python command; nix-build must be on PATH
+### With flakes
+
+Open a shell with Tectonix on `PATH`, then compile your document:
+
+```console
+$ nix shell github:pineapplehunter/tectonix
+$ tectonix sample.tex
 ```
 
-`pipx install .` is another option. To try it without installing into a profile, use `nix-build` and run `./result/bin/tectonix`. Flakes are optional: `nix run . -- paper.tex` and `nix profile install .` are also supported.
+Or run it directly from your document directory:
 
-Once installed, change into your document directory and run `tectonix paper.tex`. Neither this source checkout nor a flake in the document directory is needed. On a cold machine Nix will fetch dependencies on the first build; subsequent documents share packages and compiler environments in the Nix store.
-
-## Chapters, figures, and other project files
-
-Keep related files under one source directory. For example:
-
-```text
-paper/
-  main.tex
-  chapters/intro.tex
-  figures/plot.pdf
+```console
+$ nix shell github:pineapplehunter/tectonix -c tectonix sample.tex
 ```
 
-In `main.tex`, use `\input{chapters/intro}` and, with `graphicx` loaded, `\includegraphics{figures/plot.pdf}`. Like upstream Tectonic, the CLI resolves these paths relative to the main file, **not** the shell's working directory. From the directory containing `paper/`:
+The Nix package also provides `nextonix` for Tectonic workspaces. Run `nextonix build` in an existing workspace, or create one with `nextonix new my-paper`. The generated default workspace builds to `build/default/default.pdf`. Workspaces store their lock inside `Tectonic.toml` under `doc.metadata.tectonix.vendor` instead of creating `vendor.toml`.
 
-```sh
-tectonix paper/main.tex         # first use creates paper/vendor.toml
-tectonix build paper/main.tex   # sandboxed build writes paper/main.pdf
+### Without flakes
+
+From a checkout of this repository, install Tectonix into your Nix profile:
+
+```console
+$ nix-env -if .
 ```
 
-Discovery and locked CLI builds send the main file's directory tree to Nix, so keep inputs within that tree. They don't scan parent directories to find a project root or resolve files above it. For a locked Nix build that needs a wider tree, pass that tree as `src` and set `mainFile` to the relative entry path, for example `src = ./paper; mainFile = "src/main.tex";`.
+Then switch to your document directory and run `tectonix sample.tex`. No flakes, experimental Nix commands, or configured nixpkgs channel are required.
 
-In a Nix project, pass the directory itself:
+### Install with uv
+
+From a checkout of this repository:
+
+```console
+$ uv tool install .
+```
+
+This installs the `tectonix` command; you still need `nix-build` on `PATH`. Use `tectonix -X build` in place of `nextonix build` with this installation.
+
+## Build a document with Nix
+
+Use the locked, sandboxed build for CI. It requires an existing `vendor.toml` and never updates it:
+
+```console
+$ tectonix build sample.tex
+```
+
+To expose the PDF as a Nix derivation, use `mkDocument`. For example, save this as `document.nix` next to a `tectonix/` checkout and a `paper/` directory containing `sample.tex` and `vendor.toml`:
 
 ```nix
+let
+  tx = import ./tectonix/lib.nix;
+in
 tx.mkDocument {
   src = ./paper;
-  mainFile = "main.tex";  # the default for a directory
-  # inherit pkgs;          # optional: use the project's nixpkgs
+  mainFile = "sample.tex";
 }
 ```
 
-`mainFile` is relative to `src`; TeX resolves inputs relative to the main file's directory. Keep referenced files inside `src`. The default manifest for directory input is `paper/vendor.toml`, and the derivation produces `$out/document.pdf`. The single-file form `src = ./paper/main.tex;` still provides **only** that file, not its siblings.
+Run `nix-build document.nix` to get `result/document.pdf`. Pass a directory as `src` if your document needs chapters or figures; passing a single `.tex` file only includes that file.
 
-Use a dedicated source directory: its contents go into the Nix store, so don't include secrets. The CLI won't implicitly snapshot your home directory, its ancestors, or the temporary directory root. Tectonix skips `.git`, `.direnv`, Nix `result` symlinks, the root `vendor.toml`, and the main document's generated PDF/log/aux/XDV/SyncTeX files. Other PDFs are kept as graphics. When consuming a Git flake, remember to add new figures and chapters to Git so Nix can see them.
+In a flake, the same function is exported as `inputs.tectonix.lib.mkDocument`. Pass `system` explicitly for pure evaluation, or pass your project's `pkgs` to use its nixpkgs instead of the document's pin. Using a different `pkgs` can change the output even when the package list stays the same.
 
-## First use and locked builds
+## Regenerate the vendor lock
 
-- **No `vendor.toml` yet:** start a sandboxed compile against `texliveSmall`. If LaTeX or fontspec reports a missing file, look up its owner in the pinned TeX Live runtime file catalogue and retry with that package. If xdvipdfmx reports an unmapped font, look for a same-name virtual or outline font. For example, `bbding` supplies the metrics for `bbding10`, but `niceframe-type1` supplies its Type 1 outline and map. This works for transitive dependencies too; it doesn't require installing all of TeX Live. After compilation, map the files actually read (including format generation) to their Nix TeX Live package owners. Build again with just the selected packages plus `texliveInfraOnly`, letting nixpkgs regenerate font maps and language data. Install `vendor.toml` **only if both PDFs match byte for byte**. Then run the requested native compile with its original flags.
-- **Manifest exists:** `tectonix paper.tex -o out` runs pinned Tectonic in your working directory. The wrapper supplies `--bundle`; Tectonic handles other compile options, local inputs, and output paths. The lock is TOML data, not an executable Nix expression.
-- **CI / reproducible output:** `tectonix build paper.tex` writes `paper.pdf` from an ordinary Nix derivation. It requires a pre-existing manifest and never rewrites it. Use `tectonix --offline build paper.tex` with a warmed store (cached tarballs, no substitutes or remote builders).
-- **Regenerate:** `tectonix vendor paper.tex` runs the same automatic discovery even if a manifest exists. This includes chapters and figures under the main file's directory; no package names are needed. If a lookup is ambiguous or a package is only used when already installed, you can still seed discovery explicitly, e.g. `tectonix vendor paper.tex tcolorbox`. Unknown files and unrelated TeX errors stop the build without replacing the manifest.
+After adding a dependency, explicitly rerun discovery and commit the updated lock:
 
-The TOML manifest records the nixpkgs revision and hash in `[nixpkgs]` and the sorted `packages` array at the top level. Keep the same Tectonix release and target system for replay. The optional flake lock pins the packaging tools separately; updating it does not silently upgrade a document.
-
-**Migrating from `vendor.nix`:** run `tectonix vendor FILE.tex` (standalone) or `nextonix vendor` (workspace) to rediscover, verify, and write the new lock. This replaces the old workspace `vendor = "…nix"` pointer if present. Legacy Nix manifests are neither evaluated nor deleted. Review the new pin and packages before removing the old file.
-
-## Tectonic workspaces
-
-The Nix package installs `nextonix` as a wrapper that runs `tectonix -X`. `nextonix build` is shorthand for `tectonix -X build`, **not** the sandboxed single-file command `tectonix build paper.tex`.
-
-```sh
-nextonix new paper           # or: nextonix init, in an existing directory
-cd paper
-nextonix build               # locks dependencies in Tectonic.toml on first use; writes build/default/default.pdf
-nextonix build --target default --keep-logs
-nextonix dump default.aux
-nextonix watch               # native watcher, using the current pinned bundle
-nextonix vendor              # explicitly rediscover after adding dependencies
+```console
+$ tectonix vendor sample.tex
 ```
 
-Run these from the workspace root or a subdirectory. `new` and `init` work without fetching a bundle and refuse to overwrite existing project files. Tectonix ignores `[doc].bundle` (URL, path, or absent) and gives the engine a private copy of the configuration with the Nix bundle. Upstream Tectonic can still use the original bundle setting.
+For a workspace, run `nextonix vendor` (or `tectonix -X vendor`). If automatic lookup is ambiguous, you can give discovery a package name, for example `tectonix vendor sample.tex tcolorbox`. If discovery or verification fails, the existing lock is left intact.
 
-Workspace builds do **not** use a sidecar manifest. First use and explicit `nextonix vendor` store the verified lock in the workspace's `Tectonic.toml`, under Tectonic's application metadata. For example:
+## How it works
 
-```toml
-[doc.metadata.tectonix.vendor]
-packages = ["scheme-small"]
+1. Tectonix starts a sandboxed build with a small TeX Live installation. When the compiler reports a missing file, Tectonix looks for its owner in the pinned TeX Live package catalogue and retries with that package.
+2. For a standalone document, it records which TeX Live packages supplied files the compiler actually read. Workspace builds don't report individual file reads, so their locks keep the small baseline plus any extra packages found during discovery.
+3. Tectonix rebuilds with the candidate lock and saves it only if the PDFs match byte for byte. On later builds, Nix assembles the locked packages into a local bundle that Tectonic reads in place of its usual bundle.
 
-[doc.metadata.tectonix.vendor.nixpkgs]
-rev = "5adc50831c259f87faeb09ddf930d43597197473"
-sha256 = "sha256-Q/8KLB6jNfpaUN1HAedE/u/Et9feE/zYSsutBLKrCFk="
-```
-
-Commit `Tectonic.toml` and `src/`, not `build/`. Once locked, ordinary builds leave the TOML untouched. Failed discovery or verification leaves the previous configuration intact.
-
-First use and `nextonix vendor` compile **all PDF profiles** in the Nix sandbox, replay them with the candidate manifest, and compare each PDF before installing it. The native workspace builder doesn't report individual resource reads, so workspace manifests retain the `scheme-small` baseline plus any extra packages discovered. Automatic workspace discovery doesn't support HTML, shell escape, or `extra_paths`. After vendoring, `build`, `dump`, and `watch` run the native workspace commands; `--offline` uses the warmed Nix store.
-
-## Use it in an existing Nix project
-
-Tectonix doesn't look for a project manager or parse its pins. Give Nix the **Tectonix source** and, optionally, an evaluated **`pkgs`**. For example, this `document.nix` works unchanged with a flake, plain `default.nix`, npins, tack, or a local checkout:
-
-```nix
-{ tectonixSrc, pkgs }:
-let tx = import "${tectonixSrc}/lib.nix";
-in {
-  cli = import "${tectonixSrc}/default.nix" { inherit pkgs; };
-  paper = tx.mkDocument { src = ./paper.tex; inherit pkgs; };
-}
-```
-
-Use `cli` in your shell or system packages. `paper` is a derivation whose output contains `document.pdf`. `mkDocument` reads `vendor.toml` inside a source directory or beside a single source file by default; with `mainFile = "Tectonic.toml"`, it reads the embedded workspace lock. Use `vendorFile = ./another/vendor.toml;` to select a different manifest. The manifest must already exist: Nix evaluation never generates or modifies a project's source files.
-
-- **Flakes:** `inputs.tectonix.lib.mkDocument { src = ./paper.tex; inherit pkgs; }` can be a `packages.${system}` output. The packaged CLI is `inputs.tectonix.packages.${system}.tectonix`.
-- **Classic Nix / npins:** for example, `let s = import ./npins; in import ./document.nix { tectonixSrc = s.tectonix; pkgs = import s.nixpkgs {}; }` can be your `default.nix`; then `nix-build -A paper`. Plain paths and `fetchTarball` sources work the same way.
-- **Tack or another pin manager:** pass its resolved paths/package set to that same `document.nix`. No Tectonix-specific adapter or flake conversion is needed.
-
-**Choose whose pin controls TeX.** Pass `pkgs` to use the project's exact package set, including overlays; the manifest still selects the package *names*, but versions and PDF bytes may differ. Omit `pkgs` to replay the manifest's own nixpkgs pin, as the CLI does: `tx.mkDocument { src = ./paper.tex; inherit system; }` (pass `system` explicitly in pure flake evaluation). The caller's nixpkgs must provide the TeX Live APIs and named packages used by the recipe.
-
-## Prototype limits
-
-Discovery (including first use) and `build` verify a default LaTeX PDF. Local chapters, styles and graphics must be supplied in the source tree. These commands do not discover arbitrary native flags, named system fonts, Biber or shell escape. A native compile with an existing manifest can use local files; it isn't the sandboxed build. Stdin or ambiguous inputs require a manifest already in place. Arbitrary partial TEXMF paths are not supported.
-
-## Try the included example
-
-The [sample document](examples/tectonix/main.tex) uses `bxjsarticle`, a Japanese font from TeX Live, a local PNG, and a numbered equation. From the root of this repository, with `tectonix` installed or in `nix develop`:
-
-```sh
-tectonix build examples/tectonix/main.tex    # writes examples/tectonix/main.pdf
-tectonix vendor examples/tectonix/main.tex   # regenerates the manifest without package hints
-```
-
-## License
-
-Tectonix is licensed under the [MIT License](LICENSE). Tectonic and the TeX Live packages used at build time retain their own licenses.
+Discovery targets PDF builds with default compile options. It does not discover dependencies for shell escape, Biber, or named system fonts. Workspace discovery also requires PDF-only profiles with no `extra_paths`.
