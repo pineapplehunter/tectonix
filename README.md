@@ -107,7 +107,7 @@ Tectonix doesn't look for a project manager or parse its pins. Give Nix the **Te
 { tectonixSrc, pkgs }:
 let tx = import "${tectonixSrc}/lib.nix";
 in {
-  cli = pkgs.callPackage "${tectonixSrc}/package.nix" {};
+  cli = import "${tectonixSrc}/default.nix" { inherit pkgs; };
   paper = tx.mkDocument { src = ./paper.tex; inherit pkgs; };
 }
 ```
