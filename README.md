@@ -99,3 +99,7 @@ The [sample document](examples/tectonix/main.tex) uses `bxjsarticle`, a Japanese
 tectonix build examples/tectonix/main.tex    # writes examples/tectonix/main.pdf
 tectonix vendor examples/tectonix/main.tex   # regenerates the manifest without package hints
 ```
+
+## License
+
+Tectonix is licensed under the [MIT License](LICENSE). Tectonic and the TeX Live packages used at build time retain their own licenses.
