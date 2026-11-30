@@ -98,7 +98,7 @@ def install(source, destination):
         staged.replace(destination)
 
 
-def generate_vendor(document, offline, packages=()):
+def generate_vendor(document, offline, packages=(), *, manifest=None):
     packages = set(packages)
     while True:
         broad = nix_build(document, offline, "--argstr", "target", "probe",
@@ -116,7 +116,7 @@ def generate_vendor(document, offline, packages=()):
     outputs = [p.relative_to(broad) for p in broad.rglob("*.pdf") if p.is_file()]
     if not outputs or any(not filecmp.cmp(broad / p, locked / p, shallow=False) for p in outputs):
         sys.exit("Locked PDF differs from discovery; vendor.nix was not updated.")
-    install(candidate, document.with_name("vendor.nix"))
+    install(candidate, manifest or document.with_name("vendor.nix"))
 
 
 def main(argv=None):

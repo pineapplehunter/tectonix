@@ -27,6 +27,7 @@ let
   entry = if directory then (if mainFile == null then "main.tex" else mainFile)
     else if mainFile == null then baseNameOf input
     else throw "tectonix: mainFile is only used with a source directory";
+  manifestName = if entry == "Tectonic.toml" then import ./workspace-vendor.nix inputPath else "vendor.nix";
   job = toString (inputPath + "/${pkgs.lib.removeSuffix ".tex" entry}");
   # A prior compile in-place must not turn its output into a source dependency.
   # Do not exclude PDFs in general: many documents include them as figures.
@@ -35,7 +36,7 @@ let
     !(builtins.elem name [ ".git" ".direnv" ])
     && !(type == "symlink" && (name == "result" || pkgs.lib.hasPrefix "result-" name))
     && !(entry == "Tectonic.toml" && path == "${toString inputPath}/build")
-    && path != "${toString inputPath}/vendor.nix"
+    && path != "${toString inputPath}/${manifestName}"
     && !(builtins.elem path (map (ext: job + ext) [ ".pdf" ".log" ".aux" ".xdv" ".synctex.gz" ]));
   bootstrap = ./tectonic;
   compiler = pkgs.runCommand "tectonix-compiler" {
@@ -50,7 +51,10 @@ in
 if target == "engine" then pkgs.tectonic-unwrapped
 else if target == "compiler" then compiler
 else pkgs.runCommand (if discovering then "tectonix-discovery" else "tectonix-document") {
-  nativeBuildInputs = [ pkgs.python3 compiler ];
+  nativeBuildInputs = [
+    (if entry == "Tectonic.toml" then pkgs.python3.withPackages (ps: [ ps.tomli-w ]) else pkgs.python3)
+    compiler
+  ];
   inherit compiler texenv bootstrap;
   source = builtins.path ({ path = inputPath; name = if directory then "document-sources" else "document.tex"; }
     // pkgs.lib.optionalAttrs directory { filter = sourceFilter; });

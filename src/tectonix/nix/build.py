@@ -96,17 +96,13 @@ def run_engine(command, cwd, out):
 
 
 def build_workspace(inputs, work, view, out):
-    from workspace import BUNDLE, read_workspace
+    from workspace import prepare_workspace, read_workspace
     config = read_workspace(inputs)
     if config["doc"].get("extra_paths") or any(
         p["type"] != "pdf" or p.get("shell_escape") or p.get("shell_escape_cwd") for p in config["output"]
     ):
         raise SystemExit("workspace discovery supports PDF profiles without shell escape or extra_paths")
-    for path in inputs.iterdir():
-        (work / path.name).symlink_to(path)
-    bundle = work / BUNDLE
-    bundle.parent.mkdir()
-    bundle.symlink_to(view)
+    prepare_workspace(inputs, work, config, view)
     if not run_engine(["tectonic", "-X", "build", "--untrusted", "--only-cached"], work, out):
         return
     for profile in config["output"]:

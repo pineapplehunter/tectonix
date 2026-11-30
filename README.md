@@ -80,7 +80,14 @@ nextonix watch               # native watcher, using the current pinned bundle
 nextonix vendor              # explicitly rediscover after adding dependencies
 ```
 
-Run these from the workspace root or a subdirectory. `new` and `init` work without fetching a bundle and refuse to overwrite existing project files. For an existing upstream workspace, set `bundle = "build/tectonix-bundle"` in `[doc]` of `Tectonic.toml` once. Tectonix creates that link to the Nix bundle on demand; it doesn't rewrite your TOML or follow its old bundle URL. Commit `Tectonic.toml`, `src/` and `vendor.nix`, not `build/`.
+Run these from the workspace root or a subdirectory. `new` and `init` work without fetching a bundle and refuse to overwrite existing project files. No change is needed to use an existing upstream workspace: Tectonix ignores `[doc].bundle`, whether it is a URL, a path, or absent. Upstream Tectonic can still use that setting. Tectonix gives the engine a private copy of the configuration with the Nix bundle; it never rewrites your `Tectonic.toml`. Commit `Tectonic.toml`, `src/` and `vendor.nix`, not `build/`.
+
+To use a different dependency manifest, specify its filename in `Tectonic.toml`. This setting is optional and defaults to `vendor.nix` beside `Tectonic.toml`:
+
+```toml
+[doc.metadata.tectonix]
+vendor = "tex-packages.nix"
+```
 
 First use and `nextonix vendor` compile **all PDF profiles** in the Nix sandbox, replay them with the candidate manifest, and compare each PDF before installing it. The native workspace builder doesn't report individual resource reads, so workspace manifests retain the `scheme-small` baseline plus any extra packages discovered. Automatic workspace discovery doesn't support HTML, shell escape, or `extra_paths`. After vendoring, `build`, `dump`, and `watch` run the native workspace commands; `--offline` uses the warmed Nix store. Workspace configuration requires Python 3.11 or later (provided by the Nix package).
 

@@ -8,6 +8,7 @@ python3Packages.buildPythonApplication {
     fileset = lib.fileset.unions [ ./pyproject.toml ./README.md ./LICENSE ./src ];
   };
   build-system = [ python3Packages.uv-build ];
+  dependencies = [ python3Packages.tomli-w ];
   # The Python wrapper resets argv[0]. Dispatch the nextonix symlink here,
   # before entering Python, just as upstream nextonic selects the v2 CLI.
   postInstall = ''
