@@ -5,7 +5,10 @@
 assert packageSet == null || vendorFile != null;
 let
   discovering = vendorFile == null;
-  vendor = import (/. + vendorFile);
+  data = builtins.fromTOML (builtins.readFile (/. + vendorFile));
+  vendor = if baseNameOf vendorFile == "Tectonic.toml"
+    then data.doc.metadata.tectonix.vendor or (throw "Missing workspace lock: run nextonix vendor first")
+    else data;
   pin = if discovering then {
     rev = "5adc50831c259f87faeb09ddf930d43597197473";
     sha256 = "sha256-Q/8KLB6jNfpaUN1HAedE/u/Et9feE/zYSsutBLKrCFk=";
@@ -27,7 +30,6 @@ let
   entry = if directory then (if mainFile == null then "main.tex" else mainFile)
     else if mainFile == null then baseNameOf input
     else throw "tectonix: mainFile is only used with a source directory";
-  manifestName = if entry == "Tectonic.toml" then import ./workspace-vendor.nix inputPath else "vendor.nix";
   job = toString (inputPath + "/${pkgs.lib.removeSuffix ".tex" entry}");
   # A prior compile in-place must not turn its output into a source dependency.
   # Do not exclude PDFs in general: many documents include them as figures.
@@ -36,7 +38,7 @@ let
     !(builtins.elem name [ ".git" ".direnv" ])
     && !(type == "symlink" && (name == "result" || pkgs.lib.hasPrefix "result-" name))
     && !(entry == "Tectonic.toml" && path == "${toString inputPath}/build")
-    && path != "${toString inputPath}/${manifestName}"
+    && path != "${toString inputPath}/vendor.toml"
     && !(builtins.elem path (map (ext: job + ext) [ ".pdf" ".log" ".aux" ".xdv" ".synctex.gz" ]));
   bootstrap = ./tectonic;
   compiler = pkgs.runCommand "tectonix-compiler" {
@@ -52,7 +54,7 @@ if target == "engine" then pkgs.tectonic-unwrapped
 else if target == "compiler" then compiler
 else pkgs.runCommand (if discovering then "tectonix-discovery" else "tectonix-document") {
   nativeBuildInputs = [
-    (if entry == "Tectonic.toml" then pkgs.python3.withPackages (ps: [ ps.tomli-w ]) else pkgs.python3)
+    (pkgs.python3.withPackages (ps: [ ps.tomlkit ]))
     compiler
   ];
   inherit compiler texenv bootstrap;

@@ -3,12 +3,15 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .nix.workspace import link_dir, prepare_workspace, read_workspace, vendor_file
+import tomlkit
+
+from .nix.workspace import link_dir, parse_workspace, prepare_workspace
 
 
 def create(root):
@@ -18,7 +21,6 @@ def create(root):
         "Tectonic.toml": (
             f"[doc]\nname = {json.dumps(root.name, ensure_ascii=False)}\n"
             'bundle = "https://data1.fullyjustified.net/tlextras-2022.0r0.tar"\n\n'
-            '[doc.metadata.tectonix]\nvendor = "vendor.nix"\n\n'
             '[[output]]\nname = "default"\ntype = "pdf"\n'
         ),
         "src/_preamble.tex": "\\documentclass{article}\n\\title{My Title}\n\\begin{document}\n",
@@ -56,7 +58,56 @@ def watch(engine, args, root, offline):
             return 130
 
 
-def run(argv, offline, nix_build, generate_vendor, compile_file):
+def lock_workspace(path, offline, packages, refresh, discover_vendor):
+    original = path.read_bytes()
+    config = parse_workspace(original)
+    options = config["doc"]
+    inline = isinstance(options, tomlkit.items.InlineTable)
+    for key in ("metadata", "tectonix"):
+        if key not in options:
+            options[key] = {}
+        options = options[key]
+        inline |= isinstance(options, tomlkit.items.InlineTable)
+        if not isinstance(options, dict):
+            raise SystemExit("tectonix: doc.metadata and doc.metadata.tectonix must be tables to store the lock")
+
+    if not refresh:
+        if isinstance(options.get("vendor"), dict):
+            return config  # ordinary builds never refresh an existing lock
+        if "vendor" in options or os.path.lexists(path.with_name("vendor.nix")):
+            raise SystemExit("tectonix: expected an embedded vendor table; run nextonix vendor to regenerate it")
+
+    if path.is_symlink():
+        raise SystemExit(f"tectonix: refusing to replace symlink {path}")
+    candidate = discover_vendor(path, offline, packages)
+    lock = tomlkit.loads(candidate.read_text(encoding="utf-8")).unwrap()
+    if not inline and "vendor" not in options:
+        # Append a new table without reserializing any user-written TOML.
+        block = tomlkit.dumps({"doc": {"metadata": {"tectonix": {"vendor": lock}}}})
+        updated = original + b"\n\n" + block.encode("utf-8")
+    else:
+        if not isinstance(options.get("vendor"), tomlkit.items.Table):
+            value = tomlkit.inline_table()
+            value.update(lock)
+        else:
+            value = lock
+        options["vendor"] = value
+        updated = config.as_string().encode("utf-8")
+    config = parse_workspace(updated)
+    if config["doc"].get("metadata", {}).get("tectonix", {}).get("vendor") != lock:
+        raise SystemExit(f"tectonix: could not update the vendor table in {path}; original left untouched")
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / path.name
+        staged.write_bytes(updated)
+        shutil.copymode(path, staged)
+        if path.read_bytes() != original:
+            raise SystemExit(f"tectonix: {path} changed during discovery; not installing the lock")
+        staged.replace(path)
+    print(f"Updated doc.metadata.tectonix.vendor in {path}", file=sys.stderr)
+    return config
+
+
+def run(argv, offline, nix_build, discover_vendor, compile_file):
     parser = argparse.ArgumentParser(prog="nextonix", description="Tectonic workspace commands with Nix resources")
     parser.add_argument("command", choices=("new", "init", "build", "vendor", "dump", "watch", "bundle", "show", "compile"))
     if not argv or argv[0] in ("-h", "--help"):
@@ -89,11 +140,9 @@ def run(argv, offline, nix_build, generate_vendor, compile_file):
     root = next((p for p in (cwd, *cwd.parents) if (p / "Tectonic.toml").is_file()), None)
     if root is None:
         raise SystemExit("tectonix: no Tectonic.toml here or in a parent directory")
-    config = read_workspace(root)
-    manifest = vendor_file(root, config)
-    if command == "vendor" or not os.path.lexists(manifest):
-        generate_vendor(root / "Tectonic.toml", offline, parsed.packages if command == "vendor" else (), manifest=manifest)
-        print(f"Wrote {manifest}", file=sys.stderr)
+    manifest = root / "Tectonic.toml"
+    refresh = command == "vendor"
+    config = lock_workspace(manifest, offline, parsed.packages if refresh else (), refresh, discover_vendor)
     if command == "vendor":
         return 0
     compiler = nix_build(None, offline, "--argstr", "target", "compiler", "--argstr", "vendorFile", manifest)

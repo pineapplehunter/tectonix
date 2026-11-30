@@ -2,8 +2,8 @@
 {
   mkDocument =
     { src, mainFile ? null, pkgs ? null, system ? builtins.currentSystem,
-      vendorFile ? (if mainFile == "Tectonic.toml" then src + "/${import ./src/tectonix/nix/workspace-vendor.nix src}"
-        else (if builtins.readFileType src == "directory" then src else builtins.dirOf src) + "/vendor.nix") }:
+      vendorFile ? (if mainFile == "Tectonic.toml" then src + "/Tectonic.toml"
+        else (if builtins.readFileType src == "directory" then src else builtins.dirOf src) + "/vendor.toml") }:
     assert vendorFile != null;
     import ./src/tectonix/nix {
       input = src;

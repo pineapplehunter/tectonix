@@ -35,8 +35,8 @@ def parse_args(argv):
         epilog="For Tectonic's compile flags, run: tectonix FILE.tex --help",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    vendor = commands.add_parser("vendor", parents=[common], help="discover and verify vendor.nix")
-    build = commands.add_parser("build", parents=[common], help="build the PDF using vendor.nix")
+    vendor = commands.add_parser("vendor", parents=[common], help="discover and verify vendor.toml")
+    build = commands.add_parser("build", parents=[common], help="build the PDF using vendor.toml")
     for cmd in (vendor, build):
         cmd.add_argument("document", metavar="FILE.tex", type=tex_file,
                          help="main TeX input file")
@@ -74,14 +74,16 @@ def exec_tectonic(argv, offline):
     # For stdin/no explicit .tex use the working directory. Don't try to parse
     # options such as -o or --hide just to guess which argument is the input.
     documents = {tex_file(arg) for arg in argv if Path(arg).suffix == ".tex" and Path(arg).is_file()}
-    manifests = {doc.with_name("vendor.nix") for doc in documents}
-    manifest = manifests.pop() if len(manifests) == 1 else Path.cwd() / "vendor.nix"
+    manifests = {doc.with_name("vendor.toml") for doc in documents}
+    manifest = manifests.pop() if len(manifests) == 1 else Path.cwd() / "vendor.toml"
     if not os.path.lexists(manifest):
+        if os.path.lexists(manifest.with_name("vendor.nix")):
+            sys.exit("Found legacy vendor.nix; run tectonix vendor FILE.tex to generate vendor.toml.")
         if len(documents) != 1 or "-" in argv:
             sys.exit(f"Missing {manifest}; first use needs one .tex input. Run tectonix vendor FILE.tex first.")
         document = documents.pop()
         print(f"First build: discovering packages for {document.name} ...", file=sys.stderr)
-        generate_vendor(document, offline)
+        install(discover_vendor(document, offline), manifest)
         print(f"Wrote {manifest}", file=sys.stderr)
     if not manifest.is_file():
         sys.exit(f"tectonix: not a file: {manifest}")
@@ -98,7 +100,7 @@ def install(source, destination):
         staged.replace(destination)
 
 
-def generate_vendor(document, offline, packages=(), *, manifest=None):
+def discover_vendor(document, offline, packages=()):
     packages = set(packages)
     while True:
         broad = nix_build(document, offline, "--argstr", "target", "probe",
@@ -108,15 +110,15 @@ def generate_vendor(document, offline, packages=(), *, manifest=None):
             break
         package = missing.read_text().strip()
         if package in packages:
-            sys.exit(f"Discovery still needs a file from {package}; vendor.nix was not updated.")
+            sys.exit(f"Discovery still needs a file from {package}; the lock was not updated.")
         print(f"tectonix: adding TeX Live package {package} and retrying discovery", file=sys.stderr)
         packages.add(package)
-    candidate = broad / "vendor.nix"
+    candidate = broad / "vendor.toml"
     locked = nix_build(document, offline, "--argstr", "vendorFile", candidate)
     outputs = [p.relative_to(broad) for p in broad.rglob("*.pdf") if p.is_file()]
     if not outputs or any(not filecmp.cmp(broad / p, locked / p, shallow=False) for p in outputs):
-        sys.exit("Locked PDF differs from discovery; vendor.nix was not updated.")
-    install(candidate, manifest or document.with_name("vendor.nix"))
+        sys.exit("Locked PDF differs from discovery; the lock was not updated.")
+    return candidate
 
 
 def main(argv=None):
@@ -125,13 +127,13 @@ def main(argv=None):
     try:
         if args.command == "workspace":
             from .workspace_cli import run
-            return run(args.workspace_args, offline, nix_build, generate_vendor, exec_tectonic)
+            return run(args.workspace_args, offline, nix_build, discover_vendor, exec_tectonic)
         if args.command == "compile":
             exec_tectonic(args.tectonic_args, offline)
         document = args.document
-        manifest = document.with_name("vendor.nix")
+        manifest = document.with_name("vendor.toml")
         if args.command == "vendor":
-            generate_vendor(document, offline, args.packages)
+            install(discover_vendor(document, offline, args.packages), manifest)
             print(f"Wrote {manifest} (verified by rebuilding the PDF)")
         else:
             if not manifest.is_file():
