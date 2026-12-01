@@ -5,7 +5,7 @@ Tectonix wraps the [Tectonic] LaTeX compiler and uses TeX Live packages from Nix
 [Tectonic]: https://tectonic-typesetting.github.io/
 
 ```console
-$ textonix sample.tex # produces "sample.pdf"
+$ tectonix sample.tex # produces "sample.pdf"
 ```
 
 ## How to use
