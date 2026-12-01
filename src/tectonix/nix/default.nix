@@ -7,6 +7,7 @@
   extraPackages ? "",
   target ? "document",
   packageSet ? null,
+  tectonic ? null,
   system ? builtins.currentSystem,
 }:
 # Don't emit a discovery manifest claiming our default pin for some other package set.
@@ -74,7 +75,9 @@ let
     && !(type == "symlink" && (name == "result" || pkgs.lib.hasPrefix "result-" name))
     && !(entry == "Tectonic.toml" && path == "${toString inputPath}/build")
     && path != "${toString inputPath}/vendor.toml"
-    && !(sourceVendorFile != null && entry != "Tectonic.toml" && path == toString (/. + sourceVendorFile))
+    && !(
+      sourceVendorFile != null && entry != "Tectonic.toml" && path == toString (/. + sourceVendorFile)
+    )
     && !(builtins.elem path (
       map (ext: job + ext) [
         ".pdf"
@@ -84,6 +87,20 @@ let
         ".synctex.gz"
       ]
     ));
+  engine =
+    if tectonic != null then
+      tectonic
+    else if builtins.pathExists ./installed-engine.nix then
+      # The CLI has the installed engine's store path, not its derivation.
+      pkgs.linkFarm "tectonix-engine" [
+        {
+          name = "bin/tectonic";
+          path = "${import ./installed-engine.nix}/bin/tectonic";
+        }
+      ]
+    else
+      # Match our pinned TeX Live, not Tectonic's older downloadable bundle.
+      pkgs.tectonic.override { biber-for-tectonic = pkgs.biber; };
   bootstrap = ./tectonic;
   compiler =
     pkgs.runCommand "tectonix-compiler"
@@ -91,17 +108,17 @@ let
         inherit texenv bootstrap;
         nativeBuildInputs = [
           pkgs.python3
-          pkgs.tectonic
+          engine
         ];
       }
       ''
         mkdir -p "$out/bin"
-        ln -s ${pkgs.tectonic}/bin/tectonic "$out/bin/tectonic"
+        ln -s ${engine}/bin/tectonic "$out/bin/tectonic"
         python3 ${./view.py}
       '';
 in
 if target == "engine" then
-  pkgs.tectonic
+  engine
 else if target == "compiler" then
   compiler
 else

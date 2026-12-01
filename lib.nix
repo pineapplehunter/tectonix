@@ -5,6 +5,7 @@
       src,
       mainFile ? null,
       pkgs ? null,
+      tectonic ? null,
       system ? builtins.currentSystem,
       vendorFile ? (
         if mainFile == "Tectonic.toml" then
@@ -16,7 +17,12 @@
     assert vendorFile != null;
     import ./src/tectonix/nix {
       input = src;
-      inherit vendorFile mainFile system;
+      inherit
+        vendorFile
+        mainFile
+        system
+        tectonic
+        ;
       packageSet = pkgs;
     };
 }

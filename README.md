@@ -95,9 +95,25 @@ $ tectonix vendor sample.tex
 
 For a workspace, run `nextonix vendor` (or `tectonix -X vendor`). If automatic lookup is ambiguous, you can give discovery a package name, for example `tectonix vendor sample.tex tcolorbox`. If discovery or verification fails, the existing lock is left intact.
 
+## Override Tectonic or Biber
+
+By default, Tectonix uses Tectonic and Biber from the same nixpkgs pin as the document's TeX Live packages. Nixpkgs' standard Tectonic wrapper instead uses an older Biber to match Tectonic's downloadable bundle.
+
+When using the Tectonix Nix package or overlay, pass a custom Tectonic package to `override`. For nixpkgs' Tectonic wrapper, the Biber argument is named `biber-for-tectonic`:
+
+```nix
+pkgs.tectonix.override {
+  tectonic = pkgs.tectonic.override {
+    biber-for-tectonic = custom-biber;
+  };
+}
+```
+
+The override applies to both `tectonix` and `nextonix`, without changing the TeX Live pin or packages in the document's lock. For a Nix document build, pass the same custom package as `tectonic` to `mkDocument`. If you use Biber, choose a version compatible with your document's biblatex version.
+
 ## Run the tests
 
-Run `nix flake check` to build the Tectonix package and five locked test documents: basic LaTeX, Japanese text, graphics and math, traditional BibTeX, and biblatex with the BibTeX backend (not Biber). To run one document check, use e.g. `nix build --no-link .#checks.x86_64-linux.bibtex` (substitute your Nix system).
+Run `nix flake check` to build the Tectonix package and five locked test documents: basic LaTeX, Japanese text, graphics and math, traditional BibTeX, and biblatex with the Biber backend. To run one document check, use e.g. `nix build --no-link .#checks.x86_64-linux.bibtex` (substitute your Nix system).
 
 After changing a fixture's dependencies, regenerate its lock with `tectonix vendor tests/<name>/main.tex`.
 
@@ -107,4 +123,4 @@ After changing a fixture's dependencies, regenerate its lock with `tectonix vend
 2. For a standalone document, it records which TeX Live packages supplied files the compiler actually read. Workspace builds don't report individual file reads, so their locks keep the small baseline plus any extra packages found during discovery.
 3. Tectonix rebuilds with the candidate lock and saves it only if the PDFs match byte for byte. On later builds, Nix assembles the locked packages into a local bundle that Tectonic reads in place of its usual bundle.
 
-Discovery targets PDF builds with default compile options. It does not discover dependencies for shell escape, Biber, or named system fonts. Workspace discovery also requires PDF-only profiles with no `extra_paths`.
+Discovery targets PDF builds with default compile options. Biber is supplied by the compiler wrapper, not listed in the vendor lock. Discovery does not cover dependencies for shell escape or named system fonts. Workspace discovery also requires PDF-only profiles with no `extra_paths`.

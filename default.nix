@@ -18,4 +18,4 @@
         overlays = [ ];
       },
 }:
-pkgs.python3Packages.callPackage ./package.nix { }
+pkgs.python3Packages.callPackage ./package.nix { tectonic = null; }

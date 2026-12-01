@@ -16,7 +16,7 @@
         ];
 
         flake.overlays.default = final: prev: {
-          tectonix = final.python3Packages.callPackage ./package.nix { };
+          tectonix = final.python3Packages.callPackage ./package.nix { tectonic = null; };
         };
 
         perSystem =

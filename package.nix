@@ -3,6 +3,7 @@
   buildPythonApplication,
   uv-build,
   tomlkit,
+  tectonic ? null,
 }:
 buildPythonApplication {
   pname = "tectonix";
@@ -19,6 +20,10 @@ buildPythonApplication {
   };
   build-system = [ uv-build ];
   dependencies = [ tomlkit ];
+  # Keep the custom engine in the installed package's Nix closure.
+  postPatch = lib.optionalString (tectonic != null) ''
+    echo 'builtins.storePath "${tectonic}"' > src/tectonix/nix/installed-engine.nix
+  '';
   postInstall = ''
     makeWrapper "$out/bin/tectonix" "$out/bin/nextonix" --add-flags -X
   '';
