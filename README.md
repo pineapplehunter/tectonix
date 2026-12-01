@@ -95,6 +95,12 @@ $ tectonix vendor sample.tex
 
 For a workspace, run `nextonix vendor` (or `tectonix -X vendor`). If automatic lookup is ambiguous, you can give discovery a package name, for example `tectonix vendor sample.tex tcolorbox`. If discovery or verification fails, the existing lock is left intact.
 
+## Run the tests
+
+Run `nix flake check` to build the Tectonix package and five locked test documents: basic LaTeX, Japanese text, graphics and math, traditional BibTeX, and biblatex with the BibTeX backend (not Biber). To run one document check, use e.g. `nix build --no-link .#checks.x86_64-linux.bibtex` (substitute your Nix system).
+
+After changing a fixture's dependencies, regenerate its lock with `tectonix vendor tests/<name>/main.tex`.
+
 ## How it works
 
 1. Tectonix starts a sandboxed build with a small TeX Live installation. When the compiler reports a missing file, Tectonix looks for its owner in the pinned TeX Live package catalogue and retries with that package.

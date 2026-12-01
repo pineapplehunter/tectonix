@@ -25,8 +25,6 @@
             system,
             ...
           }:
-          let
-          in
           {
             _module.args.pkgs = import inputs.nixpkgs {
               inherit system;
@@ -38,6 +36,10 @@
             packages = {
               inherit (pkgs) tectonix;
               default = pkgs.tectonix;
+            };
+
+            checks = import ./tests { inherit system; } // {
+              inherit (pkgs) tectonix;
             };
 
             devShells.default = pkgs.mkShell {
