@@ -91,17 +91,17 @@ let
         inherit texenv bootstrap;
         nativeBuildInputs = [
           pkgs.python3
-          pkgs.tectonic-unwrapped
+          pkgs.tectonic
         ];
       }
       ''
         mkdir -p "$out/bin"
-        ln -s ${pkgs.tectonic-unwrapped}/bin/tectonic "$out/bin/tectonic"
+        ln -s ${pkgs.tectonic}/bin/tectonic "$out/bin/tectonic"
         python3 ${./view.py}
       '';
 in
 if target == "engine" then
-  pkgs.tectonic-unwrapped
+  pkgs.tectonic
 else if target == "compiler" then
   compiler
 else
