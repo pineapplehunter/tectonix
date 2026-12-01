@@ -12,6 +12,16 @@ $ tectonix sample.tex # produces "sample.pdf"
 
 Install [Nix](https://nixos.org/download/) first. The first time you run `tectonix sample.tex`, Tectonix discovers the TeX Live packages your document needs, writes `vendor.toml` beside `sample.tex`, and compiles the PDF. Commit `vendor.toml` with your sources. Later runs reuse it without updating it, and flags such as `--keep-logs` are passed through to Tectonic.
 
+To keep the lock elsewhere, pass `--vendor-file PATH` when you compile, build, or regenerate it:
+
+```console
+$ tectonix --vendor-file locks/paper.toml paper/main.tex
+$ tectonix --vendor-file locks/paper.toml build paper/main.tex
+$ tectonix --vendor-file locks/paper.toml vendor paper/main.tex
+```
+
+`PATH` must point to a `.toml` file. Relative paths are resolved from the directory you run the command in, and the parent directory must already exist. If the lock is missing, a normal compile discovers dependencies and writes it to the specified path. This option is for standalone documents; workspace locks stay in `Tectonic.toml`.
+
 Keep chapters, figures, and local styles under the main file's directory. Discovery and sandboxed builds copy that source tree into the Nix store, so use a dedicated project directory and keep secrets outside it.
 
 ### With flakes
@@ -53,7 +63,7 @@ This installs the `tectonix` command; you still need `nix-build` on `PATH`. Use 
 
 ## Build a document with Nix
 
-Use the locked, sandboxed build for CI. It requires an existing `vendor.toml` and never updates it:
+Use the locked, sandboxed build for CI. It requires an existing vendor lock and never updates it:
 
 ```console
 $ tectonix build sample.tex
@@ -73,7 +83,7 @@ tx.mkDocument {
 
 Run `nix-build document.nix` to get `result/document.pdf`. Pass a directory as `src` if your document needs chapters or figures; passing a single `.tex` file only includes that file.
 
-In a flake, the same function is exported as `inputs.tectonix.lib.mkDocument`. Pass `system` explicitly for pure evaluation, or pass your project's `pkgs` to use its nixpkgs instead of the document's pin. Using a different `pkgs` can change the output even when the package list stays the same.
+In a flake, the same function is exported as `inputs.tectonix.lib.mkDocument`. Pass `system` explicitly for pure evaluation, or pass your project's `pkgs` to use its nixpkgs instead of the document's pin. Using a different `pkgs` can change the output even when the package list stays the same. To read a lock from another location, set `vendorFile = ./locks/paper.toml;`.
 
 ## Regenerate the vendor lock
 

@@ -3,6 +3,7 @@
   input ? null,
   mainFile ? null,
   vendorFile ? null,
+  sourceVendorFile ? vendorFile,
   extraPackages ? "",
   target ? "document",
   packageSet ? null,
@@ -73,6 +74,7 @@ let
     && !(type == "symlink" && (name == "result" || pkgs.lib.hasPrefix "result-" name))
     && !(entry == "Tectonic.toml" && path == "${toString inputPath}/build")
     && path != "${toString inputPath}/vendor.toml"
+    && !(sourceVendorFile != null && entry != "Tectonic.toml" && path == toString (/. + sourceVendorFile))
     && !(builtins.elem path (
       map (ext: job + ext) [
         ".pdf"
